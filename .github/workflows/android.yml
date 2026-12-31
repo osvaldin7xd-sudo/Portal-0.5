@@ -1,0 +1,100 @@
+name: Testes e APK Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.5.1"
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache do Godot
+        id: godot-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/godot
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}
+
+      - name: Baixar Godot e modelos de exportação
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          mkdir -p ~/godot ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+          curl -fsSL -o /tmp/godot.zip "$base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          curl -fsSL -o /tmp/templates.tpz "$base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          unzip -q -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt \
+            -d ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+
+      - name: Validar e testar o projeto
+        run: tests/run_tests.sh ~/godot/godot
+
+      - name: Preparar Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "build-tools;35.0.0" "platforms;android-35"
+          mkdir -p ~/.config/godot
+          cat > ~/.config/godot/editor_settings-4.5.tres <<CFG
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          CFG
+
+      # Chave de depuração (não é segredo). Fica no cache para que um APK novo
+      # possa atualizar o anterior; nunca é gravada no repositório.
+      - name: Cache da chave de depuração
+        uses: actions/cache@v6
+        with:
+          path: ~/keys
+          key: debug-keystore-v1
+
+      - name: Criar chave de depuração
+        run: |
+          mkdir -p ~/keys
+          test -f ~/keys/debug.keystore || keytool -genkeypair -keystore ~/keys/debug.keystore \
+            -storepass android -keypass android -alias androiddebugkey \
+            -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Exportar APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/keys/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          ~/godot/godot --headless --path . --export-debug "Android" build/laboratorio-de-fendas-debug.apk
+
+      - name: Verificar APK
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=build/laboratorio-de-fendas-debug.apk
+          test -s "$apk"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" | grep -E "^package|sdkVersion|targetSdkVersion|uses-permission|native-code"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: laboratorio-de-fendas-apk
+          path: build/laboratorio-de-fendas-debug.apk
+          if-no-files-found: error

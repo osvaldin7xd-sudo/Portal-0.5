@@ -1,0 +1,26 @@
+# Godot
+.godot/
+export_credentials.cfg
+*.translation
+
+# Android / compilação
+android/
+build/
+*.apk
+*.aab
+*.idsig
+local.properties
+.gradle/
+
+# Chaves e segredos (nunca enviar)
+*.keystore
+*.jks
+*.p12
+*.pem
+.env
+
+# Editores e sistema
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
