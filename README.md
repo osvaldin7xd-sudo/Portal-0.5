@@ -1,79 +1,74 @@
 # Laboratório de Fendas (Portal Test Lab Mobile)
 
-Jogo 3D em primeira pessoa para Android, feito em **Godot 4.5.1**, sobre puzzles de "fendas" (portais).
+Jogo 3D de puzzles em primeira pessoa para Android, feito em **Godot 4.5.1**, com duas "fendas" conectadas.
 É uma obra **original**: não usa nome, modelos, sons, mapas ou outros materiais de Portal 2.
 
-## Estado atual: Etapa 1 de 7
+## Conteúdo (versão 0.2.0)
 
-Pronto: primeira pessoa, pulo, joystick virtual, câmera por arraste, multitoque, menu, pausa, reinício,
-opções salvas (sensibilidade, eixo invertido, tamanho dos controles, qualidade, FPS) e uma sala de treinamento.
+- Laboratório principal com 6 zonas conectadas: Introdução, Física, Energia, Transporte, Superfícies e Desafio final.
+- 4 desafios curtos: Travessia, Peso, Energia e Combinado.
+- Fendas A/B com visão do outro lado, momento preservado, cubos e prisma, botões, portas, lasers, espelho,
+  pontes de luz, correntes de transporte, placas de impulso, três géis, barreiras, plataformas móveis e sentinelas.
+- Console de desenvolvedor, opções gráficas e progresso salvo.
 
-**Ainda não existe:** fendas/portais, cubos, botões, lasers, pontes, túneis, géis, obstáculos robóticos,
-mapa principal, desafios extras, seleção de salas e console de desenvolvedor.
-Veja [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+Limitações e testes: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Baixar o APK (pelo celular)
 
-1. Abra a aba **Actions** do repositório e entre na última execução com ✅ verde.
-2. Em **Artifacts**, baixe `laboratorio-de-fendas-apk` (é preciso estar logado no GitHub).
-3. Extraia o `.zip` e toque no `.apk`.
-4. Permita "instalar apps desconhecidos" para o app que abriu o arquivo.
+1. Abra a aba **Actions** e entre na execução mais recente com ✅ verde.
+2. Em **Artifacts**, baixe `laboratorio-de-fendas-apk` (precisa estar logado no GitHub).
+3. Extraia o `.zip` e toque no `.apk`. Permita instalar apps dessa fonte.
 
-É um APK de depuração, para testes. Requer Android 7 ou superior com OpenGL ES 3.0.
+Requer Android 7 ou superior com OpenGL ES 3.0. É um APK de testes, assinado com chave gerada no CI.
+
+## Controles
+
+| Ação | Toque | Teclado/mouse |
+|---|---|---|
+| Andar / olhar | joystick / arrastar à direita | WASD / mouse |
+| Pular | PULAR | Espaço |
+| Fenda A / B | botões A e B (dá para arrastar e mirar) | clique esquerdo / direito, ou Q / R |
+| Pegar, soltar, usar | USAR | E |
+| Fechar fendas | X | F |
+| Pausar | II ou Voltar do Android | Esc |
+| Console | `>_` (modo desenvolvedor) | `'` ou F1 |
 
 ## Como jogar
 
-| Ação | Toque | Teclado (computador) |
-|---|---|---|
-| Andar | joystick à esquerda | WASD / setas |
-| Olhar | arrastar no lado direito | mouse (clique para capturar) |
-| Pular | botão PULAR | Espaço |
-| Pausar | botão no canto superior direito ou Voltar do Android | Esc |
+- Fendas só abrem em **painéis claros**. O contorno no centro da tela mostra onde vão aparecer.
+- A velocidade é mantida na travessia: quem cai numa fenda no chão sai rápido pela outra.
+- Numa corrente azul, **solte o joystick** para ser levado; empurre para sair.
+- O **prisma** desvia o laser para onde você está olhando quando o solta.
+- Caiu ou travou? Pausa > **Reiniciar sala** reinicia a zona atual.
 
-Objetivo: mire nos 3 painéis vermelhos, suba a rampa, salte o vão e pise na área verde.
+## Desempenho
 
-## Abrir e executar
-
-1. Instale o Godot **4.5.1** (versão padrão, não .NET).
-2. No gerenciador de projetos, escolha **Importar** e selecione `project.godot`.
-3. Pressione **F5**.
-
-## Testar
-
-```bash
-tests/run_tests.sh /caminho/do/godot
-```
-
-## Compilar o APK
-
-**Automático:** cada envio para `main` roda `.github/workflows/android.yml` (testes, exportação, verificação).
-Também dá para iniciar em **Actions > Testes e APK Android > Run workflow**.
-
-**No computador:**
-
-1. Instale o JDK 17 e o Android SDK (via Android Studio ou `sdkmanager`):
-   `sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"`
-2. No Godot: **Editor > Gerenciar modelos de exportação** e instale os da 4.5.1.
-3. Em **Configurações do Editor > Export > Android**, informe o caminho do SDK e do JDK.
-4. Gere:
-
-```bash
-mkdir -p build
-godot --headless --path . --export-debug "Android" build/laboratorio-de-fendas-debug.apk
-```
-
-5. Instale com depuração USB ativada: `adb install -r build/laboratorio-de-fendas-debug.apk`
-
-A configuração de exportação está em `export_presets.cfg` (arm64 e armv7, sem permissões extras).
+Em **Opções**: qualidade Baixa (sem a visão através da fenda), Média (padrão) ou Alta (sombras e antisserrilhado),
+e limite de 30 ou 60 FPS. Se esquentar ou engasgar, use Baixa e 30.
 
 ## Console de desenvolvedor
 
-Previsto para a Etapa 6. Ainda não há comandos.
+Ligue em **Opções > Modo desenvolvedor**. Comandos: `help`, `noclip`, `clip`, `god`, `give_portal_device`,
+`spawn_cube [prisma]`, `spawn_turret`, `reset_room`, `reset_player`, `tp x y z`, `set_gravity valor` (1–60),
+`set_timescale valor` (0.1–3), `show_fps`, `portal_debug`, `status`, `clear`.
+
+## Abrir, testar e compilar
+
+1. Instale o Godot **4.5.1** (padrão, não .NET), importe `project.godot` e pressione **F5**.
+2. Testes: `tests/run_tests.sh /caminho/do/godot`
+3. Compilação automática: cada envio para `main` roda `.github/workflows/android.yml`
+   (testes, exportação, verificação). Também em **Actions > Run workflow**.
+
+Compilar no computador:
+
+1. JDK 17 e Android SDK: `sdkmanager "platform-tools" "build-tools;35.0.0" "platforms;android-35"`
+2. No Godot: **Editor > Gerenciar modelos de exportação** (4.5.1) e, em **Configurações do Editor > Export > Android**, os caminhos do SDK e do JDK.
+3. Defina uma chave de assinatura no preset (ou as variáveis `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER`, `_PASSWORD`).
+4. `mkdir -p build && godot --headless --path . --export-release "Android" build/laboratorio-de-fendas.apk`
+5. `adb install -r build/laboratorio-de-fendas.apk`
 
 ## Problemas comuns
 
-- **"App não instalado" ao atualizar:** a chave de depuração mudou (o cache do GitHub expira).
-  Desinstale a versão antiga e instale a nova.
-- **Lento ou esquentando:** em Opções, use qualidade Baixa e ative "Mostrar FPS".
-- **Workflow falhou:** abra a execução e veja o primeiro passo marcado em vermelho.
-- **Erro ao exportar no computador:** confira os caminhos do SDK/JDK e os modelos da mesma versão do Godot.
+- **"App não instalado" ao atualizar:** a chave mudou. Desinstale a versão antiga.
+- **Lento:** qualidade Baixa, 30 FPS.
+- **Workflow falhou:** abra a execução e veja o primeiro passo vermelho.

@@ -1,41 +1,243 @@
 class_name ChamberManager
 extends Node3D
-## Sala de treinamento da Etapa 1: monta o cenário, controla objetivos,
-## reinício, queda no vazio e pausa.
+## Monta a sala escolhida e coordena objetivos, pontos de retorno, reinício,
+## pausa, qualidade gráfica e interface.
 
-const TARGETS_TOTAL: int = 3
-const AIM_TIME: float = 0.35
-const WALL := Color(0.62, 0.66, 0.72)
-const FLOOR := Color(0.30, 0.33, 0.39)
-const PLATFORM := Color(0.45, 0.49, 0.57)
-const RAMP := Color(0.22, 0.46, 0.52)
-const EDGE := Color(1.0, 0.72, 0.15)
-const TARGET_OFF := Color(0.95, 0.35, 0.30)
-const TARGET_ON := Color(0.25, 0.88, 0.55)
+@export var room_script: Script
 
-var targets_hit: int = 0
+var room: Room
+var zones: Array[Zone] = []
+var current: int = 0
 var finished: bool = false
-var _aimed: StaticBody3D = null
-var _aim_time: float = 0.0
-var _spawn: Transform3D
-var _checkpoint: Transform3D
-var _targets: Array[StaticBody3D] = []
+var portal_debug: bool = false
+var _frame: int = 0
+var _ghost: MeshInstance3D
 
 @onready var player: PlayerController = $Player
+@onready var portals: PortalManager = $Portals
 @onready var controls: MobileControls = $Interface/MobileControls
 @onready var hud: Hud = $Interface/Hud
 @onready var pause_menu: PauseMenu = $Interface/PauseMenu
-@onready var environment_root: Node3D = $Environment
+@onready var console: DeveloperConsole = $Interface/Console
+@onready var overlay: DebugOverlay = $Interface/DebugOverlay
 @onready var sun: DirectionalLight3D = $Sun
 
 
 func _ready() -> void:
-	_spawn = Transform3D(Basis.IDENTITY, Vector3(0.0, 0.05, 12.0))
-	_build_room()
+	room = room_script.new() as Room if room_script != null else null
+	if room == null:
+		var error := Label.new()
+		error.text = "Erro ao iniciar: a sala não pôde ser carregada."
+		$Interface.add_child(error)
+		set_physics_process(false)
+		return
+	_set_gravity(GameConfig.DEFAULT_GRAVITY)
+	portals.player = player
+	player.portals = portals
+	overlay.chamber = self
+	console.setup(self)
+	for i: int in room.zone_lengths().size():
+		zones.append(_build_zone(i))
+	_create_ghost()
+	_connect_interface()
+	SaveManager.settings_changed.connect(_apply_settings)
+	_apply_settings()
+	player.respawn(checkpoint())
+	_enter_zone(0)
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Engine.time_scale = 1.0
+	Engine.max_fps = 0
+	GameConfig.gravity = GameConfig.DEFAULT_GRAVITY
+
+
+func _build_zone(index: int) -> Zone:
+	var lengths: Array[float] = room.zone_lengths()
+	var zone := Zone.new()
+	zone.name = "Zone%d" % index
+	zone.index = index
+	zone.length = lengths[index]
+	for i: int in index:
+		zone.position.z -= lengths[i]
+	zone.portals = portals
+	zone.player = player
+	add_child(zone)
+	room.build(zone)
+	zone.finish_build()
+	return zone
+
+
+func checkpoint() -> Vector3:
+	return zones[current].position + zones[current].start
+
+
+## Destrói e monta de novo a zona atual, e devolve o jogador ao início dela.
+func reset_room() -> void:
+	player.drop()
+	portals.clear()
+	controls.release_all()
+	var old: Zone = zones[current]
+	# O jogador sai do lugar antes de os novos sensores existirem.
+	player.respawn(checkpoint())
+	remove_child(old)
+	old.queue_free()
+	zones[current] = _build_zone(current)
+	finished = false
+	_enter_zone(current)
+
+
+## Volta ao ponto inicial da instalação sem remontar as salas.
+func reset_player() -> void:
+	portals.clear()
+	controls.release_all()
+	current = 0
+	player.respawn(checkpoint())
+	_enter_zone(0)
+
+
+func set_gravity(value: float) -> void:
+	_set_gravity(value)
+	for zone: Zone in zones:
+		for node: Node in zone.get_children():
+			if node is PhysicsCube:
+				(node as PhysicsCube).sleeping = false
+
+
+func _set_gravity(value: float) -> void:
+	GameConfig.gravity = value
+	PhysicsServer3D.area_set_param(get_world_3d().space, PhysicsServer3D.AREA_PARAM_GRAVITY, value)
+
+
+func current_zone() -> Zone:
+	return zones[current]
+
+
+func _zone_at(z: float) -> int:
+	for i: int in zones.size():
+		if z > zones[i].position.z - zones[i].length:
+			return i
+	return zones.size() - 1
+
+
+func _enter_zone(index: int) -> void:
+	current = index
+	var zone: Zone = zones[index]
+	if zones.size() == 1:
+		hud.set_objective("%s: chegue à área verde" % zone.title)
+	else:
+		hud.set_objective("Zona %d/%d: %s" % [index + 1, zones.size(), zone.title])
+	hud.show_message(zone.hint, 8.0)
+	_update_visibility()
+
+
+# Só desenha a zona atual, as vizinhas e as que têm uma fenda aberta.
+func _update_visibility() -> void:
+	for i: int in zones.size():
+		var wanted: bool = absi(i - current) <= 1
+		for portal: Portal in portals.portals:
+			if portal.placed and is_instance_valid(portal.host) and zones[i].is_ancestor_of(portal.host):
+				wanted = true
+		zones[i].visible = wanted
+
+
+func _physics_process(_delta: float) -> void:
+	if player.global_position.y < GameConfig.KILL_HEIGHT and not player.noclip:
+		_return_player("Você caiu. Voltando ao último ponto seguro.")
+	var index: int = _zone_at(player.global_position.z + 1.0)
+	if index != current and (player.is_on_floor() or player.noclip):
+		if index > current:
+			hud.show_message("Zona concluída!", 2.0)
+		_enter_zone(index)
+	var last: Zone = zones[zones.size() - 1]
+	if not finished and last.exit_reached:
+		finished = true
+		SaveManager.set_completed(room.id())
+		hud.set_objective("%s: concluído ✔" % room.title())
+		hud.show_message("Sala concluída! Abra a pausa para reiniciar ou voltar ao menu.", 10.0)
+	hud.set_health(player.health / GameConfig.MAX_HEALTH)
+	_frame += 1
+	if _frame % 6 == 0:
+		_update_aim()
+
+
+func _return_player(message: String) -> void:
+	controls.release_all()
+	player.respawn(checkpoint())
+	hud.show_message(message)
+
+
+# Prévia da fenda e texto do botão USAR (10 vezes por segundo).
+func _update_aim() -> void:
+	var camera: Camera3D = player.camera
+	var found: Dictionary = {}
+	if player.has_device:
+		found = portals.evaluate(0, camera.global_position, -camera.global_transform.basis.z)
+		if found.is_empty():
+			found = portals.evaluate(1, camera.global_position, -camera.global_transform.basis.z)
+	_ghost.visible = not found.is_empty()
+	if _ghost.visible:
+		var at: Transform3D = found["transform"]
+		_ghost.global_transform = at.translated_local(Vector3(0, 0, 0.04))
+	hud.set_aim(_ghost.visible)
+	var target: Object = player.look_target()
+	var prompt: String = ""
+	if player.held != null:
+		prompt = "SOLTAR"
+	elif target is PhysicsCube:
+		prompt = "PEGAR"
+	elif target != null and target.has_method("interact"):
+		prompt = "USAR"
+	controls.set_prompt(prompt)
+
+
+func _create_ghost() -> void:
+	# Contorno oval no plano XY, onde a fenda vai aparecer.
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_LINE_STRIP)
+	for i: int in 41:
+		var angle: float = TAU * i / 40.0
+		tool.add_vertex(Vector3(cos(angle) * GameConfig.PORTAL_HALF_WIDTH, sin(angle) * GameConfig.PORTAL_HALF_HEIGHT, 0.0))
+	_ghost = MeshInstance3D.new()
+	_ghost.mesh = tool.commit()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.1, 0.1, 0.1)
+	_ghost.material_override = material
+	_ghost.layers = Portal.VISUAL_LAYER
+	_ghost.visible = false
+	add_child(_ghost)
+
+
+func shoot(index: int) -> bool:
+	if not player.has_device or player.held != null:
+		return false
+	var camera: Camera3D = player.camera
+	var placed: bool = portals.shoot(index, camera.global_position, -camera.global_transform.basis.z)
+	if not placed:
+		hud.show_message("Essa superfície não aceita fenda. Mire em um painel claro.", 2.0)
+	_update_visibility()
+	return placed
+
+
+func close_portals() -> void:
+	portals.clear()
+	_update_visibility()
+
+
+func _connect_interface() -> void:
 	controls.move_changed.connect(func(value: Vector2) -> void: player.touch_move = value)
 	controls.looked.connect(player.add_look)
 	controls.jump_pressed.connect(player.request_jump)
+	controls.interact_pressed.connect(player.interact)
+	controls.fire_pressed.connect(shoot)
+	controls.close_pressed.connect(close_portals)
 	controls.pause_pressed.connect(set_paused.bind(true))
+	controls.console_pressed.connect(open_console)
+	portals.changed.connect(func() -> void:
+		hud.set_portals(portals.portals[0].placed, portals.portals[1].placed))
+	player.died.connect(_return_player.bind("Você foi atingido. Tente de outro jeito."))
 	pause_menu.resume_requested.connect(set_paused.bind(false))
 	pause_menu.restart_requested.connect(func() -> void:
 		reset_room()
@@ -43,46 +245,45 @@ func _ready() -> void:
 	pause_menu.menu_requested.connect(func() -> void:
 		set_paused(false)
 		get_tree().change_scene_to_file("res://scenes/MainMenu.tscn"))
-	SaveManager.settings_changed.connect(_apply_quality)
-	_apply_quality()
-	reset_room()
-
-
-func _exit_tree() -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
-func _physics_process(delta: float) -> void:
-	if player.global_position.y < GameConfig.KILL_HEIGHT:
-		player.respawn(_checkpoint)
-		controls.release_all()
-		hud.show_message("Você caiu. Voltando ao último ponto seguro.")
-	_update_aim(delta)
-	var at: Vector3 = player.global_position
-	if player.is_on_floor():
-		if at.z < -6.0 and at.y > 1.0:
-			_checkpoint = Transform3D(Basis.IDENTITY, Vector3(0.0, 1.25, -6.5))
-		if not finished and at.z < -11.5 and absf(at.x) < 2.0 and targets_hit == TARGETS_TOTAL:
-			finished = true
-			hud.show_message("Treinamento concluído!", 6.0)
-			_update_objective()
+	console.closed.connect(set_paused.bind(false))
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
 	if event.is_action_pressed("pause"):
 		set_paused(true)
+	elif event.is_action_pressed("console"):
+		open_console()
+	elif event.is_action_pressed("interact"):
+		player.interact()
+	elif event.is_action_pressed("fire_a"):
+		shoot(0)
+	elif event.is_action_pressed("fire_b"):
+		shoot(1)
+	elif event.is_action_pressed("close_portals"):
+		close_portals()
 	elif event is InputEventMouseButton and event.is_pressed() and not DisplayServer.is_touchscreen_available():
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		var button: MouseButton = (event as InputEventMouseButton).button_index
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif button == MOUSE_BUTTON_LEFT:
+			shoot(0)
+		elif button == MOUSE_BUTTON_RIGHT:
+			shoot(1)
 
 
 func _notification(what: int) -> void:
-	if not is_node_ready():
+	if not is_node_ready() or room == null:
 		return
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		set_paused(not get_tree().paused)
+		if console.visible:
+			console.close()
+		else:
+			set_paused(not get_tree().paused)
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		set_paused(true)
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.has_feature("mobile"):
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and OS.has_feature("mobile") and not console.visible:
 		set_paused(true)
 
 
@@ -92,113 +293,24 @@ func set_paused(paused: bool) -> void:
 	controls.visible = not paused
 	if paused:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		pause_menu.open()
+		if not console.visible:
+			pause_menu.open()
 	else:
 		pause_menu.close()
+		console.visible = false
 
 
-func reset_room() -> void:
-	targets_hit = 0
-	finished = false
-	_aimed = null
-	_aim_time = 0.0
-	_checkpoint = _spawn
-	for target: StaticBody3D in _targets:
-		_paint(target, TARGET_OFF)
-		target.set_meta("hit", false)
-	controls.release_all()
-	player.respawn(_spawn)
-	_update_objective()
-	hud.show_message("Arraste à direita para mirar nos 3 painéis vermelhos.", 5.0)
-
-
-func get_targets() -> Array[StaticBody3D]:
-	return _targets
-
-
-func _update_aim(delta: float) -> void:
-	var camera: Camera3D = player.camera
-	var from: Vector3 = camera.global_position
-	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * 40.0, 1)
-	var result: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	var collider: Object = result.get("collider")
-	var target: StaticBody3D = collider as StaticBody3D
-	if target == null or not target.has_meta("hit") or target.get_meta("hit"):
-		_aimed = null
-		_aim_time = 0.0
+func open_console() -> void:
+	if not SaveManager.get_value("dev_mode"):
 		return
-	if target != _aimed:
-		_aimed = target
-		_aim_time = 0.0
-	_aim_time += delta
-	if _aim_time >= AIM_TIME:
-		target.set_meta("hit", true)
-		_paint(target, TARGET_ON)
-		targets_hit += 1
-		_update_objective()
-		if targets_hit == TARGETS_TOTAL:
-			hud.show_message("Mira concluída. Suba a rampa, salte o vão e chegue à saída.", 5.0)
+	console.open()
+	set_paused(true)
 
 
-func _update_objective() -> void:
-	if finished:
-		hud.set_objective("Objetivos concluídos: 2/2")
-	elif targets_hit < TARGETS_TOTAL:
-		hud.set_objective("Objetivo 1/2: mire nos painéis (%d/%d)" % [targets_hit, TARGETS_TOTAL])
-	else:
-		hud.set_objective("Objetivo 2/2: alcance a área verde")
-
-
-func _paint(body: StaticBody3D, color: Color) -> void:
-	(body.get_child(0) as MeshInstance3D).material_override = LabBuilder.material(color, 0.6)
-
-
-func _apply_quality() -> void:
+func _apply_settings() -> void:
 	var quality: int = SaveManager.get_value("quality")
 	var viewport: Viewport = get_viewport()
 	viewport.scaling_3d_scale = GameConfig.QUALITY_RENDER_SCALE[quality]
 	viewport.msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
 	sun.shadow_enabled = quality == 2
-
-
-func _build_room() -> void:
-	var root: Node3D = environment_root
-	# Piso inicial, plataforma, vão (sem piso), segunda plataforma e área final.
-	LabBuilder.box(root, Vector3(0, -0.5, 6.0), Vector3(16, 1, 18), FLOOR)
-	LabBuilder.box(root, Vector3(0, 0.6, -0.5), Vector3(16, 1.2, 5), PLATFORM)
-	LabBuilder.box(root, Vector3(0, 0.6, -7.75), Vector3(16, 1.2, 4.5), PLATFORM)
-	LabBuilder.box(root, Vector3(0, -0.5, -12.5), Vector3(16, 1, 5), FLOOR)
-	# Rampa de 0 a 1,2 m, entre z = 6 e z = 2.
-	var run: float = 4.0
-	var rise: float = 1.2
-	var angle: float = atan2(rise, run)
-	var ramp_size := Vector3(16, 0.2, sqrt(run * run + rise * rise))
-	var normal := Vector3(0, cos(angle), sin(angle))
-	var ramp: StaticBody3D = LabBuilder.box(root, Vector3(0, rise * 0.5, 4.0) - normal * 0.1, ramp_size, RAMP)
-	ramp.rotation.x = angle
-	# Linhas do piso para dar noção de distância.
-	for z: float in [14.0, 12.0, 10.0, 8.0]:
-		LabBuilder.box(root, Vector3(0, 0.003, z), Vector3(16, 0.006, 0.06), PLATFORM)
-	# Faixas no começo e no alto da rampa.
-	LabBuilder.box(root, Vector3(0, 0.008, 6.1), Vector3(16, 0.016, 0.2), EDGE, 0.5)
-	LabBuilder.box(root, Vector3(0, 1.205, 1.9), Vector3(16, 0.02, 0.2), EDGE, 0.5)
-	# Faixas de aviso nas bordas do vão.
-	LabBuilder.box(root, Vector3(0, 1.205, -2.85), Vector3(16, 0.02, 0.3), EDGE, 0.5)
-	LabBuilder.box(root, Vector3(0, 1.205, -5.65), Vector3(16, 0.02, 0.3), EDGE, 0.5)
-	# Paredes (descem até o fundo do vão).
-	LabBuilder.box(root, Vector3(-8.5, 0.0, 0.0), Vector3(1, 14, 31), WALL)
-	LabBuilder.box(root, Vector3(8.5, 0.0, 0.0), Vector3(1, 14, 31), WALL)
-	LabBuilder.box(root, Vector3(0, 0.0, 15.5), Vector3(18, 14, 1), WALL)
-	LabBuilder.box(root, Vector3(0, 0.0, -15.5), Vector3(18, 14, 1), WALL)
-	# Área de saída.
-	LabBuilder.box(root, Vector3(0, 0.01, -13.0), Vector3(4, 0.02, 3), TARGET_ON, 0.8)
-	# Painéis de mira.
-	for spot: Vector3 in [Vector3(-7.95, 2.4, 8.0), Vector3(7.95, 3.6, 6.0), Vector3(-3.0, 4.6, -14.95)]:
-		var size := Vector3(0.1, 1.2, 1.2) if absf(spot.x) > 7.0 else Vector3(1.2, 1.2, 0.1)
-		var target: StaticBody3D = LabBuilder.box(root, spot, size, TARGET_OFF, 0.6)
-		target.set_meta("hit", false)
-		_targets.append(target)
-	# Iluminação industrial (faixas emissivas, sem custo de luzes extras).
-	for z: float in [10.0, 3.0, -4.0, -11.0]:
-		LabBuilder.box(root, Vector3(-7.9, 5.5, z), Vector3(0.1, 0.2, 4.0), Color(0.7, 0.9, 1.0), 1.5)
-		LabBuilder.box(root, Vector3(7.9, 5.5, z), Vector3(0.1, 0.2, 4.0), Color(0.7, 0.9, 1.0), 1.5)
+	Engine.max_fps = GameConfig.FPS_LIMITS[int(SaveManager.get_value("max_fps"))]

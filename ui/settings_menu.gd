@@ -7,13 +7,16 @@ signal closed
 
 func _ready() -> void:
 	var box: VBoxContainer = UiFactory.column(self, "Opções")
+	box.add_theme_constant_override("separation", 6)
 	_slider(box, "Sensibilidade da câmera", "sensitivity")
 	_slider(box, "Tamanho dos controles", "control_scale")
-	_check(box, "Inverter eixo vertical", "invert_y")
-	_check(box, "Mostrar FPS", "show_fps")
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	_check(row, "Inverter eixo Y", "invert_y")
+	_check(row, "Mostrar FPS", "show_fps")
 
 	var quality := OptionButton.new()
-	quality.custom_minimum_size.y = 60.0
+	quality.custom_minimum_size.y = 52.0
 	quality.add_theme_font_size_override("font_size", 24)
 	quality.get_popup().add_theme_font_size_override("font_size", 28)
 	for quality_name: String in GameConfig.QUALITY_NAMES:
@@ -21,6 +24,17 @@ func _ready() -> void:
 	quality.selected = SaveManager.get_value("quality")
 	quality.item_selected.connect(func(index: int) -> void: SaveManager.set_value("quality", index))
 	box.add_child(quality)
+
+	var fps := OptionButton.new()
+	fps.custom_minimum_size.y = 52.0
+	fps.add_theme_font_size_override("font_size", 24)
+	fps.get_popup().add_theme_font_size_override("font_size", 28)
+	for limit: int in GameConfig.FPS_LIMITS:
+		fps.add_item("Limite de FPS: " + ("sem limite" if limit == 0 else str(limit)))
+	fps.selected = SaveManager.get_value("max_fps")
+	fps.item_selected.connect(func(index: int) -> void: SaveManager.set_value("max_fps", index))
+	box.add_child(fps)
+	_check(box, "Modo desenvolvedor (console)", "dev_mode")
 
 	UiFactory.button(box, "Voltar", func() -> void: closed.emit())
 
@@ -43,10 +57,11 @@ func _slider(box: VBoxContainer, text: String, key: String) -> void:
 	box.add_child(slider)
 
 
-func _check(box: VBoxContainer, text: String, key: String) -> void:
+func _check(box: BoxContainer, text: String, key: String) -> void:
 	var check := Button.new()
 	check.toggle_mode = true
-	check.custom_minimum_size.y = 56.0
+	check.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	check.custom_minimum_size.y = 52.0
 	check.add_theme_font_size_override("font_size", 24)
 	check.button_pressed = SaveManager.get_value(key)
 	var describe := func(on: bool) -> String: return "%s: %s" % [text, "Sim" if on else "Não"]

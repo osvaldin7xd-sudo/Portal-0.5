@@ -1,24 +1,34 @@
 class_name MobileControls
 extends Control
-## Controles multitoque: joystick à esquerda, arraste da câmera à direita,
-## botões de salto e pausa. Cada dedo é rastreado pelo seu índice.
+## Controles multitoque: joystick à esquerda, arraste da câmera à direita e botões.
+## Cada dedo é rastreado pelo índice; arrastar a partir de um botão também gira a câmera.
 
 signal move_changed(value: Vector2)
 signal looked(pixels: Vector2)
 signal jump_pressed
+signal fire_pressed(index: int)
+signal interact_pressed
+signal close_pressed
 signal pause_pressed
+signal console_pressed
 
 const JOYSTICK_RADIUS: float = 95.0
-const JUMP_RADIUS: float = 70.0
-const PAUSE_RADIUS: float = 38.0
-const MARGIN: float = 48.0
+const MARGIN: float = 40.0
 const DEAD_ZONE: float = 0.12
+## Botões ancorados no canto inferior direito: deslocamento a partir do PULAR e raio.
+const BUTTONS: Dictionary = {
+	"jump": [Vector2(0, 0), 70.0, "PULAR"],
+	"fire_a": [Vector2(-20, -170), 58.0, "A"],
+	"fire_b": [Vector2(-160, -105), 58.0, "B"],
+	"interact": [Vector2(-175, 30), 48.0, "USAR"],
+}
 
 var _move_finger: int = -1
 var _look_finger: int = -1
-var _jump_finger: int = -1
+var _held: Dictionary = {}
 var _origin: Vector2 = Vector2.ZERO
 var _knob: Vector2 = Vector2.ZERO
+var _prompt: String = ""
 
 
 func _ready() -> void:
@@ -39,20 +49,39 @@ func joystick_home() -> Vector2:
 	return Vector2(offset, size.y - offset)
 
 
-func jump_center() -> Vector2:
-	var offset: float = MARGIN + JUMP_RADIUS * control_scale()
-	return Vector2(size.x - offset, size.y - offset)
+func button_center(name: String) -> Vector2:
+	var corner: float = MARGIN + 70.0 * control_scale()
+	if name == "pause":
+		return Vector2(size.x - MARGIN - 36.0 * control_scale(), MARGIN + 36.0 * control_scale())
+	if name == "close":
+		return button_center("pause") + Vector2(0, 100) * control_scale()
+	if name == "console":
+		return button_center("pause") + Vector2(-100, 0) * control_scale()
+	return size - Vector2(corner, corner) + (BUTTONS[name][0] as Vector2) * control_scale()
 
 
-func pause_center() -> Vector2:
-	var offset: float = MARGIN + PAUSE_RADIUS * control_scale()
-	return Vector2(size.x - offset, offset)
+func button_radius(name: String) -> float:
+	var base: float = BUTTONS[name][1] if BUTTONS.has(name) else 36.0
+	return base * control_scale()
+
+
+func button_names() -> Array[String]:
+	var names: Array[String] = ["jump", "fire_a", "fire_b", "interact", "pause", "close"]
+	if SaveManager.get_value("dev_mode"):
+		names.append("console")
+	return names
+
+
+func set_prompt(text: String) -> void:
+	if text != _prompt:
+		_prompt = text
+		queue_redraw()
 
 
 func release_all() -> void:
 	_move_finger = -1
 	_look_finger = -1
-	_jump_finger = -1
+	_held.clear()
 	_knob = Vector2.ZERO
 	move_changed.emit(Vector2.ZERO)
 	queue_redraw()
@@ -71,18 +100,25 @@ func _input(event: InputEvent) -> void:
 		var drag := event as InputEventScreenDrag
 		if drag.index == _move_finger:
 			_move_to(drag.position)
-		elif drag.index == _look_finger:
+		elif drag.index == _look_finger or _held.has(drag.index):
 			looked.emit(drag.relative)
 
 
 func _press(index: int, at: Vector2) -> void:
-	if at.distance_to(pause_center()) <= PAUSE_RADIUS * control_scale() * 1.3:
-		pause_pressed.emit()
-		return
-	if _jump_finger == -1 and at.distance_to(jump_center()) <= JUMP_RADIUS * control_scale() * 1.15:
-		_jump_finger = index
-		jump_pressed.emit()
-	elif _move_finger == -1 and at.x < size.x * 0.45:
+	for name: String in button_names():
+		if at.distance_to(button_center(name)) <= button_radius(name) * 1.1:
+			_held[index] = name
+			queue_redraw()
+			match name:
+				"jump": jump_pressed.emit()
+				"fire_a": fire_pressed.emit(0)
+				"fire_b": fire_pressed.emit(1)
+				"interact": interact_pressed.emit()
+				"close": close_pressed.emit()
+				"pause": pause_pressed.emit()
+				"console": console_pressed.emit()
+			return
+	if _move_finger == -1 and at.x < size.x * 0.45:
 		_move_finger = index
 		_origin = at
 		_move_to(at)
@@ -98,8 +134,7 @@ func _release(index: int) -> void:
 		move_changed.emit(Vector2.ZERO)
 	if index == _look_finger:
 		_look_finger = -1
-	if index == _jump_finger:
-		_jump_finger = -1
+	_held.erase(index)
 	queue_redraw()
 
 
@@ -115,15 +150,19 @@ func _draw() -> void:
 	draw_arc(center, joystick_radius(), 0.0, TAU, 48, Color(1, 1, 1, 0.45), 3.0)
 	draw_circle(center + _knob * joystick_radius(), joystick_radius() * 0.42, Color(1, 1, 1, 0.45))
 
-	var jump_radius: float = JUMP_RADIUS * control_scale()
-	draw_circle(jump_center(), jump_radius, Color(1, 1, 1, 0.4 if _jump_finger != -1 else 0.16))
 	var font: Font = ThemeDB.fallback_font
-	var font_size: int = int(24 * control_scale())
-	draw_string(font, jump_center() + Vector2(-jump_radius, font_size * 0.35), "PULAR",
-		HORIZONTAL_ALIGNMENT_CENTER, jump_radius * 2.0, font_size)
-
-	var pause_radius: float = PAUSE_RADIUS * control_scale()
-	draw_circle(pause_center(), pause_radius, Color(0, 0, 0, 0.55))
-	for side: float in [-1.0, 1.0]:
-		draw_rect(Rect2(pause_center() + Vector2(side * pause_radius * 0.25 - 4.0, -pause_radius * 0.4),
-			Vector2(8.0, pause_radius * 0.8)), Color.WHITE)
+	for name: String in button_names():
+		var at: Vector2 = button_center(name)
+		var radius: float = button_radius(name)
+		var fill := Color(0, 0, 0, 0.4)
+		if name == "fire_a" or name == "fire_b":
+			fill = Color(Portal.COLORS[0 if name == "fire_a" else 1], 0.55)
+		if name in _held.values():
+			fill.a = 0.85
+		draw_circle(at, radius, fill)
+		draw_arc(at, radius, 0.0, TAU, 32, Color(1, 1, 1, 0.5), 2.0)
+		var label: String = BUTTONS[name][2] if BUTTONS.has(name) else {"pause": "II", "close": "X", "console": ">_"}[name]
+		if name == "interact" and not _prompt.is_empty():
+			label = _prompt
+		var font_size: int = int((34 if name.begins_with("fire") else 22) * control_scale())
+		draw_string(font, at + Vector2(-radius, font_size * 0.35), label, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, font_size)

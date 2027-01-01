@@ -61,7 +61,7 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           CFG
 
-      # Chave de depuração (não é segredo). Fica no cache para que um APK novo
+      # Chave de teste gerada no CI (não é segredo). Fica no cache para que um APK novo
       # possa atualizar o anterior; nunca é gravada no repositório.
       - name: Cache da chave de depuração
         uses: actions/cache@v6
@@ -78,17 +78,17 @@ jobs:
 
       - name: Exportar APK
         env:
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/keys/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /home/runner/keys/debug.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
           mkdir -p build
-          ~/godot/godot --headless --path . --export-debug "Android" build/laboratorio-de-fendas-debug.apk
+          ~/godot/godot --headless --path . --export-release "Android" build/laboratorio-de-fendas.apk
 
       - name: Verificar APK
         run: |
           tools="$ANDROID_HOME/build-tools/35.0.0"
-          apk=build/laboratorio-de-fendas-debug.apk
+          apk=build/laboratorio-de-fendas.apk
           test -s "$apk"
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" | grep -E "^package|sdkVersion|targetSdkVersion|uses-permission|native-code"
@@ -96,5 +96,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: laboratorio-de-fendas-apk
-          path: build/laboratorio-de-fendas-debug.apk
+          path: build/laboratorio-de-fendas.apk
           if-no-files-found: error

@@ -1,0 +1,7 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/TestChamberBase.tscn" id="1"]
+[ext_resource type="Script" path="res://rooms/combined.gd" id="2"]
+
+[node name="Combined" instance=ExtResource("1")]
+room_script = ExtResource("2")
