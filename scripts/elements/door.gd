@@ -18,11 +18,12 @@ func _ready() -> void:
 	sync_to_physics = false
 	var size := Vector3(2.4, HEIGHT, 0.3)
 	add_child(LabBuilder.shape(size))
-	add_child(LabBuilder.mesh(size, Color(0.85, 0.55, 0.15)))
-	for side: float in [-0.17, 0.17]:
-		var stripe: MeshInstance3D = LabBuilder.mesh(Vector3(2.0, 0.12, 0.02), Color(1.0, 0.85, 0.3), 0.8)
-		stripe.position.z = side
+	add_child(AssetLibrary.model("door", 0.0, 22.0))
+	for side: float in [-0.16, 0.16]:
+		var stripe: MeshInstance3D = LabBuilder.mesh(Vector3(1.6, 0.06, 0.01), Color(0.3, 0.9, 1.0), 1.0)
+		stripe.position = Vector3(0.0, 0.4, side)
 		add_child(stripe)
+	add_child(LabBuilder.occluder(Vector3(2.4, HEIGHT, 0.24)))
 	_base_y = position.y
 
 

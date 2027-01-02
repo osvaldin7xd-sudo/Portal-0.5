@@ -29,3 +29,7 @@ func build(z: Zone) -> void:
 	PuzzleManager.connect_circuit([first, raised], [z.door(0.0, -19.0)])
 	z.grill(Vector3(0, 1.5, -19.0), Vector3(2.4, 3.0, 0.1))
 	z.exit_pad(Vector3(0, 0.02, -21.5))
+	z.desk(Vector3(6.3, 0, -3.0), -PI / 2.0)
+	z.prop("crate", Vector3(-6.3, 0, -16.0), 0.3)
+	z.prop("barrel", Vector3(6.3, 0, -17.0))
+	z.desk(Vector3(-6.3, 0, -22.0), PI / 2.0)

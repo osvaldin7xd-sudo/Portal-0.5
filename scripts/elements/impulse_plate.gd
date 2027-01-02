@@ -10,11 +10,11 @@ func setup(to: Vector3, seconds: float) -> void:
 	target = to
 	flight_time = seconds
 	collision_layer = 0
-	collision_mask = GameConfig.LAYER_PLAYER | GameConfig.LAYER_CUBE
+	collision_mask = GameConfig.LAYER_PLAYER | GameConfig.LAYER_CUBE | GameConfig.LAYER_PROP
 	var shape: CollisionShape3D = LabBuilder.shape(Vector3(1.1, 0.4, 1.1))
 	shape.position.y = 0.2
 	add_child(shape)
-	add_child(LabBuilder.mesh(Vector3(1.5, 0.04, 1.5), Color(0.2, 0.55, 1.0), 0.6))
+	add_child(AssetLibrary.model("impulse_plate"))
 	body_entered.connect(_launch)
 
 
@@ -34,6 +34,6 @@ func _launch(body: Node3D) -> void:
 		player.global_position.x = from.x
 		player.global_position.z = from.z
 		player.launch(velocity_from(from))
-	elif body is PhysicsCube and (body as PhysicsCube).holder == null:
-		var cube := body as PhysicsCube
-		cube.set_deferred("linear_velocity", velocity_from(cube.global_position))
+	elif body is PhysicsProp and (body as PhysicsProp).holder == null:
+		var item := body as PhysicsProp
+		item.set_deferred("linear_velocity", velocity_from(item.global_position))

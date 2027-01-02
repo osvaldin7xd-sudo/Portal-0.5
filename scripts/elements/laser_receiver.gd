@@ -15,7 +15,7 @@ func _ready() -> void:
 	process_physics_priority = 10
 	var size := Vector3(2.0, 0.8, 0.3)
 	add_child(LabBuilder.shape(size))
-	add_child(LabBuilder.mesh(size, Color(0.2, 0.22, 0.26)))
+	add_child(AssetLibrary.model("receiver"))
 	_eye = LabBuilder.mesh(Vector3(1.6, 0.3, 0.04), Color(0.5, 0.18, 0.18), 0.4)
 	_eye.position.z = 0.16
 	add_child(_eye)

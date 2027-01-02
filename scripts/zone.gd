@@ -3,10 +3,12 @@ extends Node3D
 ## Um trecho de instalação. Vai de z = 0 até z = -length (coordenadas locais).
 ## Reiniciar a sala = destruir a zona e montá-la de novo.
 
-const WALL := Color(0.34, 0.38, 0.46)
-const FLOOR := Color(0.30, 0.33, 0.39)
-const PANEL := Color(0.90, 0.91, 0.94)
-const BLOCK := Color(0.45, 0.49, 0.57)
+const WALL := "wall"
+const FLOOR := "floor"
+const PANEL := "portal_panel"
+const BLOCK := "concrete"
+## Altura do teto (a maior subida do jogo passa pouco de 9 m).
+const CEILING: float = 10.0
 const EDGE := Color(1.0, 0.72, 0.15)
 const LIGHT := Color(0.7, 0.9, 1.0)
 
@@ -19,14 +21,16 @@ var portals: PortalManager
 var player: PlayerController
 var exit_reached: bool = false
 var builder := LabBuilder.new()
+## Porta no fim da zona: fechada, ela esconde a zona seguinte.
+var exit_door: Door
 
 
-func block(center: Vector3, size: Vector3, color: Color = BLOCK) -> void:
-	builder.add(self, center, size, color)
+func block(center: Vector3, size: Vector3, surface: String = BLOCK) -> void:
+	builder.add(self, center, size, AssetLibrary.material(surface))
 
 
 func strip(center: Vector3, size: Vector3, color: Color = EDGE, glow: float = 0.5) -> void:
-	builder.add(self, center, size, color, glow, false)
+	builder.add(self, center, size, LabBuilder.material(color, glow), false)
 
 
 ## Piso de z_from até z_to (valores negativos), com o topo em "top".
@@ -50,7 +54,7 @@ func panel(center: Vector3, size: Vector3) -> StaticBody3D:
 	body.set_meta("portalable", true)
 	body.add_child(LabBuilder.shape(size))
 	var mesh_builder := LabBuilder.new()
-	mesh_builder.add(body, Vector3.ZERO, size, PANEL, 0.0, false)
+	mesh_builder.add(body, Vector3.ZERO, size, AssetLibrary.material(PANEL), false)
 	mesh_builder.commit(body)
 	add_child(body)
 	return body
@@ -68,6 +72,48 @@ func shell(door_x: float = 0.0, with_door_wall: bool = true) -> void:
 		block(Vector3(0, 2.0, 0.5), Vector3(16, 20, 1.0), WALL)
 	if with_door_wall:
 		door_wall(-length + 0.25, door_x)
+	block(Vector3(0, CEILING + 0.5, -length * 0.5), Vector3(16, 1.0, length), "ceiling")
+	_lamps()
+
+
+## Luminárias no teto, cada uma com uma luz de verdade (desligada na qualidade Baixa).
+func _lamps() -> void:
+	var count: int = maxi(2, roundi(length / 9.0))
+	for i: int in count:
+		var at := Vector3(0.0, CEILING, -(i + 0.5) * length / count)
+		_place(AssetLibrary.model("lamp", 0.0, 22.0), at)
+		var light := OmniLight3D.new()
+		light.omni_range = 15.0
+		light.omni_attenuation = 0.35
+		light.light_energy = 1.5
+		light.light_color = Color(0.96, 0.97, 1.0)
+		light.add_to_group("lamp_lights")
+		light.visible = int(SaveManager.get_value("quality")) > 0
+		_place(light, at + Vector3(0, -0.8, 0))
+
+
+## Objeto solto apoiado em "at" (ponto no chão).
+func prop(kind: String, at: Vector3, yaw: float = 0.0) -> PhysicsProp:
+	var node: PhysicsProp = PhysicsProp.create(kind)
+	node.portals = portals
+	node.rotation.y = yaw
+	node.position = at + Vector3(0.0, node.half.y + 0.002, 0.0)
+	add_child(node)
+	node.home = node.global_transform
+	node.sleeping = true
+	return node
+
+
+## Posto de trabalho: mesa, cadeira, monitor, teclado e caneca. A cadeira fica no
+## lado +Z local da mesa (yaw -90° encosta na parede direita; +90°, na esquerda).
+func desk(at: Vector3, yaw: float) -> void:
+	var turn := Basis(Vector3.UP, yaw)
+	prop("table", at, yaw)
+	prop("chair", at + turn * Vector3(0.05, 0.0, 0.62), yaw + 0.15)
+	var top: Vector3 = at + Vector3(0.0, 0.752, 0.0)
+	prop("monitor", top + turn * Vector3(-0.08, 0.0, -0.14), yaw + PI)
+	prop("keyboard", top + turn * Vector3(-0.08, 0.0, 0.16), yaw)
+	prop("mug", top + turn * Vector3(0.46, 0.0, 0.08), yaw + 0.6)
 
 
 ## Parede divisória com abertura de 2,4 x 3 m em door_x.
@@ -88,7 +134,8 @@ func _place(node: Node3D, at: Vector3) -> Node3D:
 
 
 func door(x: float, z: float, base_y: float = 0.0) -> Door:
-	return _place(Door.new(), Vector3(x, base_y + Door.HEIGHT * 0.5, z)) as Door
+	exit_door = _place(Door.new(), Vector3(x, base_y + Door.HEIGHT * 0.5, z)) as Door
+	return exit_door
 
 
 func button(at: Vector3) -> PressureButton:
@@ -194,8 +241,8 @@ func _on_grill(body: Node3D) -> void:
 	if body is PlayerController:
 		(body as PlayerController).drop()
 		portals.clear()
-	elif body is PhysicsCube:
-		(body as PhysicsCube).reset()
+	elif body is PhysicsProp:
+		(body as PhysicsProp).reset()
 
 
 func finish_build() -> void:

@@ -29,3 +29,7 @@ func build(z: Zone) -> void:
 	var left: LaserReceiver = z.receiver(Vector3(-3.0, 0.4, -18.0), Vector3.BACK)
 	PuzzleManager.connect_circuit([left, right], [z.door(0.0, -20.0)])
 	z.exit_pad(Vector3(0, 0.02, -22.8))
+	z.desk(Vector3(6.3, 0, -3.0), -PI / 2.0)
+	z.prop("cabinet", Vector3(6.6, 0, -15.0), PI / 2.0)
+	z.prop("barrel", Vector3(-6.3, 0, -16.5))
+	z.prop("crate", Vector3(6.3, 0, -23.0), 0.6)

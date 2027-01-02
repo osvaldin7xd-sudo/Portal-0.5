@@ -40,6 +40,8 @@ func _ready() -> void:
 		zones.append(_build_zone(i))
 	_create_ghost()
 	_connect_interface()
+	portals.changed.connect(_wake_props)
+	player.too_heavy.connect(func() -> void: hud.show_message("Pesado demais para carregar. Empurre.", 2.0))
 	SaveManager.settings_changed.connect(_apply_settings)
 	_apply_settings()
 	player.respawn(checkpoint())
@@ -54,6 +56,7 @@ func _exit_tree() -> void:
 
 
 func _build_zone(index: int) -> Zone:
+	AssetLibrary.apply_quality(int(SaveManager.get_value("quality")))
 	var lengths: Array[float] = room.zone_lengths()
 	var zone := Zone.new()
 	zone.name = "Zone%d" % index
@@ -99,10 +102,21 @@ func reset_player() -> void:
 
 func set_gravity(value: float) -> void:
 	_set_gravity(value)
-	for zone: Zone in zones:
-		for node: Node in zone.get_children():
-			if node is PhysicsCube:
-				(node as PhysicsCube).sleeping = false
+	get_tree().call_group("props", "set_sleeping", false)
+
+
+# Acorda os objetos e solta os que estão em cima de uma fenda no chão.
+func _wake_props() -> void:
+	for node: Node in get_tree().get_nodes_in_group("props"):
+		var item := node as PhysicsProp
+		item.sleeping = false
+		if not portals.both_placed() or item.holder != null:
+			continue
+		for portal: Portal in portals.portals:
+			var local: Vector3 = portal.global_transform.affine_inverse() * item.global_position
+			if portal.global_transform.basis.z.y > 0.7 and absf(local.z) < item.half.y + 0.1 \
+					and Vector2(local.x / GameConfig.PORTAL_HALF_WIDTH, local.y / GameConfig.PORTAL_HALF_HEIGHT).length() < 1.0:
+				item.linear_velocity.y = -1.5
 
 
 func _set_gravity(value: float) -> void:
@@ -132,14 +146,26 @@ func _enter_zone(index: int) -> void:
 	_update_visibility()
 
 
-# Só desenha a zona atual, as vizinhas e as que têm uma fenda aberta.
+# Só desenha a zona atual, as que têm uma fenda aberta e as vizinhas delas quando
+# a porta entre as duas não está fechada. Física e colisão continuam em todas.
 func _update_visibility() -> void:
+	var seeds: Array[int] = [current]
+	for portal: Portal in portals.portals:
+		if portal.placed and is_instance_valid(portal.host):
+			for i: int in zones.size():
+				if zones[i].is_ancestor_of(portal.host):
+					seeds.append(i)
 	for i: int in zones.size():
-		var wanted: bool = absi(i - current) <= 1
-		for portal: Portal in portals.portals:
-			if portal.placed and is_instance_valid(portal.host) and zones[i].is_ancestor_of(portal.host):
+		var wanted: bool = false
+		for source: int in seeds:
+			if i == source or (absi(i - source) == 1 and (player.noclip or _open_between(mini(i, source)))):
 				wanted = true
 		zones[i].visible = wanted
+
+
+func _open_between(first: int) -> bool:
+	var gate: Door = zones[first].exit_door
+	return gate == null or gate.state != Door.State.CLOSED
 
 
 func _physics_process(_delta: float) -> void:
@@ -160,6 +186,7 @@ func _physics_process(_delta: float) -> void:
 	_frame += 1
 	if _frame % 6 == 0:
 		_update_aim()
+		_update_visibility()
 
 
 func _return_player(message: String) -> void:
@@ -185,8 +212,8 @@ func _update_aim() -> void:
 	var prompt: String = ""
 	if player.held != null:
 		prompt = "SOLTAR"
-	elif target is PhysicsCube:
-		prompt = "PEGAR"
+	elif target is PhysicsProp:
+		prompt = "PEGAR" if (target as PhysicsProp).can_carry() else "PESADO"
 	elif target != null and target.has_method("interact"):
 		prompt = "USAR"
 	controls.set_prompt(prompt)
@@ -211,7 +238,11 @@ func _create_ghost() -> void:
 
 
 func shoot(index: int) -> bool:
-	if not player.has_device or player.held != null:
+	# Com um objeto na mão, os botões de disparo o arremessam.
+	if player.held != null:
+		player.throw_held()
+		return false
+	if not player.has_device:
 		return false
 	var camera: Camera3D = player.camera
 	var placed: bool = portals.shoot(index, camera.global_position, -camera.global_transform.basis.z)
@@ -312,5 +343,10 @@ func _apply_settings() -> void:
 	var viewport: Viewport = get_viewport()
 	viewport.scaling_3d_scale = GameConfig.QUALITY_RENDER_SCALE[quality]
 	viewport.msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
-	sun.shadow_enabled = quality == 2
+	AssetLibrary.apply_quality(quality)
+	get_tree().call_group("lamp_lights", "set_visible", quality > 0)
+	# Na Baixa não há luzes pontuais: a luz ambiente e a direcional compensam.
+	var environment: Environment = $WorldEnvironment.environment
+	environment.ambient_light_energy = 0.7 if quality == 0 else 0.42
+	sun.light_energy = 0.55 if quality == 0 else 0.22
 	Engine.max_fps = GameConfig.FPS_LIMITS[int(SaveManager.get_value("max_fps"))]

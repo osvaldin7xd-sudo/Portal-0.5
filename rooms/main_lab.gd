@@ -36,6 +36,11 @@ func _intro(z: Zone) -> void:
 	z.panel(Vector3(-3.5, 1.3, -19.45), Vector3(4.0, 2.6, 0.1))
 	var exit_door: Door = z.door(3.0, -19.75)
 	PuzzleManager.connect_circuit([z.sensor(Vector3(3.0, 1.0, -17.5), Vector3(5, 2, 4))], [exit_door])
+	z.desk(Vector3(6.3, -1.2, -5.2), -PI / 2.0)
+	z.prop("cabinet", Vector3(-6.6, -1.2, -1.0), -PI / 2.0)
+	z.desk(Vector3(6.3, 0, -15.5), -PI / 2.0)
+	z.prop("crate", Vector3(-6.4, 0, -14.0), 0.4)
+	z.prop("barrel", Vector3(-6.4, 0, -15.0))
 
 
 func _physics(z: Zone) -> void:
@@ -52,6 +57,13 @@ func _physics(z: Zone) -> void:
 	PuzzleManager.connect_circuit([z.lever(Vector3(-5.8, 0, -12.0))], [cubes])
 	var exit_door: Door = z.door(0.0, -27.75)
 	PuzzleManager.connect_circuit([z.button(Vector3(4.0, 0, -21.0))], [exit_door])
+	z.desk(Vector3(6.3, 0, -13.5), -PI / 2.0)
+	z.desk(Vector3(6.3, 0, -16.0), -PI / 2.0)
+	z.prop("cabinet", Vector3(-6.6, 0, -24.0), -PI / 2.0)
+	z.prop("cabinet", Vector3(-6.6, 0, -24.7), -PI / 2.0)
+	z.prop("crate", Vector3(6.2, 0, -25.0), 0.3)
+	z.prop("crate", Vector3(6.15, 0.5, -25.0), 0.9)
+	z.prop("crate", Vector3(6.3, 0, -25.8), -0.2)
 
 
 func _energy(z: Zone) -> void:
@@ -64,6 +76,11 @@ func _energy(z: Zone) -> void:
 	z.strip(Vector3(3.0, 0.006, -9.0), Vector3(0.9, 0.012, 0.9), Zone.EDGE, 0.4)
 	var target: LaserReceiver = z.receiver(Vector3(3.0, 0.4, -19.0), Vector3.BACK)
 	PuzzleManager.connect_circuit([target], [z.door(-4.0, -21.75)])
+	z.desk(Vector3(6.3, 0, -3.5), -PI / 2.0)
+	z.desk(Vector3(6.3, 0, -14.0), -PI / 2.0)
+	z.prop("barrel", Vector3(6.4, 0, -19.5))
+	z.prop("barrel", Vector3(5.7, 0, -20.0))
+	z.prop("chair", Vector3(-6.3, 0, -17.0), PI / 2.0)
 
 
 func _transport(z: Zone) -> void:
@@ -83,6 +100,12 @@ func _transport(z: Zone) -> void:
 	z.block(Vector3(0, 1.5, -20.5), Vector3(14, 5.0, 5.0))
 	z.impulse(Vector3(0, 4.0, -22.0), Vector3(0, 0, -30.0), 1.1)
 	PuzzleManager.connect_circuit([z.sensor(Vector3(0, 1.5, -30.5), Vector3(14, 3, 6))], [z.door(0.0, -33.75)])
+	z.desk(Vector3(6.3, 0, -14.5), -PI / 2.0)
+	z.prop("crate", Vector3(-6.3, 0, -16.5), 0.5)
+	z.prop("barrel", Vector3(5.8, 4.0, -20.0))
+	z.prop("crate", Vector3(-5.8, 4.0, -21.0), 0.2)
+	z.desk(Vector3(-6.3, 0, -30.0), PI / 2.0)
+	z.prop("cabinet", Vector3(6.6, 0, -32.0), PI / 2.0)
 
 
 func _surfaces(z: Zone) -> void:
@@ -102,6 +125,12 @@ func _surfaces(z: Zone) -> void:
 	z.panel(Vector3(-6.95, 1.3, -20.0), Vector3(0.1, 2.6, 4.0))
 	PuzzleManager.connect_circuit([z.sensor(Vector3(0, 1.5, -34.5), Vector3(14, 3, 4))], [z.door(0.0, -37.75)])
 	z.grill(Vector3(0, 1.5, -37.4), Vector3(2.4, 3.0, 0.2))
+	z.desk(Vector3(6.3, 0, -3.0), -PI / 2.0)
+	z.prop("barrel", Vector3(6.2, 0, -10.5))
+	z.prop("chair", Vector3(5.6, 0, -20.5), -0.8)
+	z.prop("crate", Vector3(6.3, 0, -19.5))
+	z.desk(Vector3(-6.3, 0, -36.0), PI / 2.0)
+	z.prop("cabinet", Vector3(6.6, 0, -36.0), PI / 2.0)
 
 
 func _finale(z: Zone) -> void:
@@ -125,3 +154,9 @@ func _finale(z: Zone) -> void:
 	PuzzleManager.connect_circuit([z.lever(Vector3(-5.5, 0, -1.5))], [cubes])
 	PuzzleManager.connect_circuit([z.button(Vector3(-3.0, 0, -23.0))], [z.door(0.0, -28.0)])
 	z.exit_pad(Vector3(0, 0.02, -29.7))
+	z.desk(Vector3(6.3, 0, -1.8), -PI / 2.0)
+	z.prop("crate", Vector3(3.2, 0, -8.0), 0.3)
+	z.prop("crate", Vector3(-6.3, 0, -12.5))
+	z.prop("barrel", Vector3(6.3, 0, -24.0))
+	z.desk(Vector3(-6.3, 0, -26.5), PI / 2.0)
+	z.prop("cabinet", Vector3(6.6, 0, -28.5), PI / 2.0)

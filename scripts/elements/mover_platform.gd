@@ -23,7 +23,9 @@ func setup(a: Vector3, b: Vector3, size: Vector3) -> void:
 	collision_mask = 0
 	sync_to_physics = true
 	add_child(LabBuilder.shape(size))
-	add_child(LabBuilder.mesh(size, Color(0.22, 0.46, 0.52)))
+	var body: Node3D = AssetLibrary.model("platform")
+	body.scale = Vector3(size.x, size.y / 0.4, size.z)
+	add_child(body)
 
 
 func set_active(on: bool) -> void:

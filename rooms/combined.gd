@@ -28,3 +28,7 @@ func build(z: Zone) -> void:
 	z.impulse(Vector3(0.0, 0.0, -22.0), Vector3(0.0, 2.5, -27.0), 1.0)
 	z.block(Vector3(0, 1.25, -27.5), Vector3(6.0, 2.5, 4.0))
 	z.exit_pad(Vector3(0, 2.52, -27.5))
+	z.desk(Vector3(6.3, 0, -18.0), -PI / 2.0)
+	z.prop("barrel", Vector3(-6.3, 0, -18.0))
+	z.prop("crate", Vector3(-6.3, 0, -25.0), 0.5)
+	z.prop("cabinet", Vector3(6.6, 0, -25.0), PI / 2.0)

@@ -23,14 +23,9 @@ func _ready() -> void:
 	var shape: CollisionShape3D = LabBuilder.shape(Vector3(0.6, 1.3, 0.6))
 	shape.position.y = 0.65
 	add_child(shape)
-	var legs: MeshInstance3D = LabBuilder.mesh(Vector3(0.18, 0.9, 0.18), Color(0.2, 0.22, 0.26))
-	legs.position.y = 0.45
-	add_child(legs)
-	var head: MeshInstance3D = LabBuilder.mesh(Vector3(0.6, 0.45, 0.5), Color(0.9, 0.9, 0.92))
-	head.position.y = EYE.y
-	add_child(head)
-	_lamp = LabBuilder.mesh(Vector3(0.2, 0.2, 0.05), Color(0.3, 0.8, 1.0), 1.2)
-	_lamp.position = EYE + Vector3(0, 0, -0.27)
+	add_child(AssetLibrary.model("sentinel"))
+	_lamp = LabBuilder.mesh(Vector3(0.13, 0.13, 0.03), Color(0.3, 0.8, 1.0), 1.2)
+	_lamp.position = EYE + Vector3(0, 0, -0.315)
 	add_child(_lamp)
 	_beam = LabBuilder.mesh(Vector3(0.03, 0.03, 1.0), Color(1.0, 0.2, 0.2), 2.0)
 	_beam.top_level = true
@@ -49,7 +44,7 @@ func sees_player() -> bool:
 	var to: Vector3 = player.global_position + Vector3(0, 0.9, 0) - eye
 	if to.length() > RANGE or (-global_transform.basis.z).angle_to(Vector3(to.x, 0, to.z)) > HALF_ANGLE:
 		return false
-	var query := PhysicsRayQueryParameters3D.create(eye, eye + to, GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE)
+	var query := PhysicsRayQueryParameters3D.create(eye, eye + to, GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_PROP)
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
@@ -58,9 +53,9 @@ func _physics_process(delta: float) -> void:
 	if state == State.DISABLED:
 		return
 	for node: Node in get_parent().get_children():
-		var cube := node as PhysicsCube
-		if cube != null and cube.holder == null and cube.linear_velocity.length() > 2.0 \
-				and cube.global_position.distance_to(global_transform * EYE) < 0.9:
+		var thrown := node as PhysicsProp
+		if thrown != null and thrown.holder == null and thrown.linear_velocity.length() > 2.0 \
+				and thrown.global_position.distance_to(global_transform * EYE) < 0.9:
 			_set_state(State.DISABLED)
 			return
 	if not sees_player():

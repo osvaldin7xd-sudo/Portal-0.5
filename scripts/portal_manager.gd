@@ -147,22 +147,22 @@ func try_teleport_player(body: PlayerController, delta: float) -> bool:
 		debug_text = "saída da fenda %s bloqueada" % "AB"[1 - entry]
 		return false
 
-	var look: Vector3 = mapping(entry).basis * -body.camera.global_transform.basis.z
-	var source: Portal = portals[entry]
-	var target: Portal = portals[1 - entry]
-	var yaw: float = body.rotation.y
-	var pitch: float = body.head.rotation.x
-	if is_wall(target):
-		if is_wall(source) and Vector2(look.x, look.z).length() > 0.2:
-			yaw = atan2(-look.x, -look.z)
-		else:
-			var normal: Vector3 = target.global_transform.basis.z
-			yaw = atan2(-normal.x, -normal.z)
-			pitch = 0.0
+	# Como no motor Source, a visão gira junto com as fendas; a inclinação lateral
+	# que sobrar é desfeita aos poucos pela câmera.
+	var view: Basis = (mapping(entry).basis * body.camera.global_transform.basis).orthonormalized()
+	var forward: Vector3 = -view.z
+	var heading: Vector3 = forward
+	if Vector2(forward.x, forward.z).length() < 0.2:
+		heading = view.y * -signf(forward.y)
+	var yaw: float = atan2(-heading.x, -heading.z)
+	var pitch: float = clampf(asin(clampf(forward.y, -1.0, 1.0)), -GameConfig.PITCH_LIMIT, GameConfig.PITCH_LIMIT)
+	var upright := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	var roll: float = atan2(-view.y.dot(upright.x), view.y.dot(upright.y))
 	body.global_position = (state["position"] as Vector3) - CENTER
 	body.velocity = state["velocity"]
 	body.rotation = Vector3(0.0, yaw, 0.0)
 	body.head.rotation.x = pitch
+	body.camera.rotation.z = roll
 	body.reset_physics_interpolation()
 	body.on_crossed(1 - entry)
 	debug_text = "jogador %s→%s a %.1f m/s" % ["AB"[entry], "AB"[1 - entry], body.velocity.length()]

@@ -14,11 +14,9 @@ func _ready() -> void:
 	var post: CollisionShape3D = LabBuilder.shape(Vector3(0.4, 1.1, 0.4))
 	post.position.y = 0.55
 	add_child(post)
-	var base: MeshInstance3D = LabBuilder.mesh(Vector3(0.3, 1.0, 0.3), Color(0.25, 0.27, 0.32))
-	base.position.y = 0.5
-	add_child(base)
-	_knob = LabBuilder.mesh(Vector3(0.4, 0.2, 0.4), Color(0.95, 0.35, 0.3), 0.6)
-	_knob.position.y = 1.1
+	add_child(AssetLibrary.model("lever"))
+	_knob = LabBuilder.mesh(Vector3(0.2, 0.05, 0.12), Color(0.95, 0.35, 0.3), 0.8)
+	_knob.position.y = 1.08
 	add_child(_knob)
 
 

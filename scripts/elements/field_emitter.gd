@@ -15,7 +15,9 @@ func setup(is_tunnel: bool, dir: Vector3, max_length: float) -> void:
 	tunnel = is_tunnel
 	direction = dir.normalized()
 	length = max_length
-	add_child(LabBuilder.mesh(Vector3.ONE * 0.3, Color(0.4, 0.7, 1.0) if tunnel else Color(0.3, 0.95, 1.0), 1.2))
+	var body: Node3D = AssetLibrary.model("field_emitter")
+	body.basis = Basis.looking_at(direction, Vector3.FORWARD if absf(direction.y) > 0.9 else Vector3.UP)
+	add_child(body)
 	_parts = Node3D.new()
 	_parts.top_level = true
 	add_child(_parts)
@@ -41,6 +43,8 @@ func _physics_process(_delta: float) -> void:
 
 
 func _rebuild() -> void:
+	# Objetos dormindo precisam notar que a corrente mudou.
+	get_tree().call_group("props", "set_sleeping", false)
 	for child: Node in _parts.get_children():
 		_parts.remove_child(child)
 		child.queue_free()

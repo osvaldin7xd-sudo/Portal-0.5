@@ -10,9 +10,17 @@ var _cap: MeshInstance3D
 
 
 func _ready() -> void:
-	add_child(LabBuilder.mesh(Vector3(1.5, 0.04, 1.5), Color(0.2, 0.22, 0.26)))
-	_cap = LabBuilder.mesh(Vector3(1.0, 0.05, 1.0), Color(0.9, 0.3, 0.25), 0.4)
-	_cap.position.y = 0.04
+	add_child(AssetLibrary.model("button"))
+	_cap = MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.42
+	disc.bottom_radius = 0.46
+	disc.height = 0.04
+	disc.radial_segments = 24
+	disc.rings = 0
+	_cap.mesh = disc
+	_cap.material_override = LabBuilder.material(Color(0.9, 0.3, 0.25), 0.4)
+	_cap.position.y = 0.065
 	add_child(_cap)
 	_area = Area3D.new()
 	_area.collision_layer = 0
@@ -30,6 +38,6 @@ func _physics_process(_delta: float) -> void:
 			pressed = true
 	if pressed != on:
 		on = pressed
-		_cap.position.y = 0.015 if on else 0.04
+		_cap.position.y = 0.045 if on else 0.065
 		_cap.material_override = LabBuilder.material(Color(0.25, 0.88, 0.55) if on else Color(0.9, 0.3, 0.25), 0.4)
 		state_changed.emit(on)

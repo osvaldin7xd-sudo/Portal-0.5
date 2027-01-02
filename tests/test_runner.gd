@@ -15,7 +15,7 @@ func _ready() -> void:
 	DirAccess.remove_absolute(SaveManager.path)
 	SaveManager.load_settings()
 	var only: String = OS.get_environment("SO_SALA")
-	for test: Callable in [_test_main, _test_travel, _test_weight, _test_energy, _test_combined, _test_systems, _test_console, _test_ui]:
+	for test: Callable in [_test_main, _test_travel, _test_weight, _test_energy, _test_combined, _test_props, _test_movement, _test_world, _test_systems, _test_console, _test_ui]:
 		if only.is_empty() or only in test.get_method():
 			await test.call()
 			await _unload()
@@ -82,6 +82,7 @@ func _test_main() -> void:
 	await _frames(90)
 	var eye: LaserReceiver = _find(2, "LaserReceiver")
 	_check("Z3 prisma leva o feixe ao receptor", eye.on)
+	await _walk(z + Vector3(0.5, 0, -7.5))
 	await _walk(z + Vector3(-4.0, 0, -19.0))
 	await _frames(30)
 	await _walk(z + Vector3(-4.0, 0, -23.2))
@@ -92,8 +93,14 @@ func _test_main() -> void:
 	_check("Z4 fenda A onde a ponte bate", await _shoot(0, z + Vector3(6.9, 0.55, -3.0)))
 	_check("Z4 fenda B atrás", await _shoot(1, z + Vector3(1.5, 1.2, -0.1)))
 	await _frames(10)
-	player.request_jump()
-	await _walk(z + Vector3(1.5, 0, -2.0))
+	# Pulo com corrida: no ar o controle é limitado, como no motor Source.
+	await _walk(z + Vector3(1.5, 0, -0.7))
+	var hop: Array = [false]
+	await _walk(z + Vector3(1.5, 0, -3.0), func() -> bool:
+		if not hop[0] and _local(3).z < -1.1:
+			hop[0] = true
+			player.request_jump()
+		return _local(3).z < -2.9 and player.is_on_floor())
 	await _frames(30)
 	_check("Z4 sobe na ponte", player.global_position.y > 0.5)
 	await _walk(z + Vector3(1.5, 0, -13.5))
@@ -223,6 +230,7 @@ func _test_energy() -> void:
 	await _put_down()
 	await _frames(120)
 	_check("Energia: prisma acende o segundo receptor", eyes[1].on)
+	await _walk(Vector3(-1.0, 0, -10.5))
 	await _walk(Vector3(0, 0, -17.0))
 	await _walk(Vector3(0, 0, -22.8))
 	await _frames(20)
@@ -241,6 +249,103 @@ func _test_combined() -> void:
 	await _until(func() -> bool: return player.is_on_floor() and not player.launched)
 	await _frames(20)
 	_check("Combinado: impulso leva à saída", lab.finished)
+
+
+# --- Objetos soltos, movimento e cenário ---
+
+func _test_props() -> void:
+	await _load("res://scenes/MainTestLab.tscn")
+	var zone: Zone = lab.zones[0]
+	var items: Array = get_tree().get_nodes_in_group("props")
+	_check("há objetos espalhados pelas salas (%d)" % items.size(), items.size() >= 60)
+	var chair: PhysicsProp = zone.prop("chair", Vector3(1.0, -1.2, -3.0))
+	await _frames(30)
+	_check("cadeira fica apoiada no chão", absf(chair.global_position.y - (-1.2 + chair.half.y)) < 0.05)
+	player.respawn(Vector3(1.0, -1.15, -1.5))
+	await _use(chair.global_position)
+	_check("pega a cadeira", player.held == chair)
+	player.head.rotation.x = 0.0
+	await _frames(30)
+	lab.shoot(0)
+	await _frames(6)
+	_check("botão de disparo arremessa o que está na mão (%.1f m/s)" % chair.linear_velocity.length(),
+		player.held == null and chair.linear_velocity.length() > 6.0)
+	var table: PhysicsProp = zone.prop("table", Vector3(-2.0, -1.2, -3.0))
+	player.respawn(Vector3(-2.0, -1.15, -1.5))
+	await _use(table.global_position + Vector3(0, 0.35, 0))
+	_check("mesa é pesada demais para carregar", player.held == null)
+	var barrel: PhysicsProp = zone.prop("barrel", Vector3(3.0, -1.2, -4.0))
+	await _frames(10)
+	var before: Vector3 = barrel.global_position
+	player.respawn(Vector3(3.0, -1.15, -2.0))
+	await _walk(Vector3(3.0, -1.2, -5.0), Callable(), 90)
+	_check("andar contra um objeto o empurra", before.z - barrel.global_position.z > 0.4)
+
+	# Objeto pela fenda.
+	await _shoot(0, Vector3(-6.9, 0.0, -4.5))
+	await _shoot(1, Vector3(-3.5, 1.2, -19.4))
+	var crate: PhysicsProp = zone.prop("crate", Vector3(-5.0, -0.7, -4.5))
+	crate.sleeping = false
+	crate.linear_velocity = Vector3(-7, 2, 0)
+	var crossed: bool = false
+	for i: int in 90:
+		await get_tree().physics_frame
+		crossed = crossed or crate.global_position.z < -13.0
+	_check("objeto solto atravessa as fendas", crossed)
+
+	# Caindo no vão, volta ao lugar.
+	crate.warp(Vector3(0, -11.9, -10))
+	await _frames(60)
+	_check("objeto que cai no vão volta ao lugar", crate.global_position.y > -2.0)
+
+
+func _test_movement() -> void:
+	await _load("res://scenes/chambers/Energy.tscn")
+	player.respawn(Vector3(-1.0, 0.05, -1.0))
+	await _frames(10)
+	player.touch_move = Vector2(0, -1)
+	await _frames(3)
+	var early: float = -player.velocity.z
+	await _frames(40)
+	var top: float = -player.velocity.z
+	_check("aceleração gradual (%.1f → %.1f m/s)" % [early, top], early < top - 1.0 and absf(top - GameConfig.WALK_SPEED) < 0.2)
+	player.touch_move = Vector2.ZERO
+	await _frames(3)
+	var sliding: float = -player.velocity.z
+	await _frames(60)
+	_check("atrito faz deslizar antes de parar", sliding > 2.0 and player.velocity.length() < 0.1)
+	# No ar o momento é preservado e o controle é limitado.
+	var air := PlayerController.accelerate(Vector3(0, 0, -12), Vector3.FORWARD, 5.0, GameConfig.AIR_WISH_CAP, 10.0, 1.0 / 60.0)
+	_check("no ar, segurar para a frente não freia o arremesso", air.is_equal_approx(Vector3(0, 0, -12)))
+	var strafe := PlayerController.accelerate(Vector3(0, 0, -12), Vector3.RIGHT, 5.0, GameConfig.AIR_WISH_CAP, 10.0, 1.0 / 60.0)
+	_check("no ar, dá para curvar de leve", strafe.x > 0.5 and strafe.x <= GameConfig.AIR_WISH_CAP and strafe.z == -12.0)
+
+
+func _test_world() -> void:
+	await _load("res://scenes/MainTestLab.tscn")
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var up := PhysicsRayQueryParameters3D.create(Vector3(1, 1, -3), Vector3(1, 30, -3), GameConfig.LAYER_WORLD)
+	var hit: Dictionary = space.intersect_ray(up)
+	_check("há teto sólido", not hit.is_empty() and absf((hit["position"] as Vector3).y - Zone.CEILING) < 0.01)
+	var lamps: Array = get_tree().get_nodes_in_group("lamp_lights")
+	_check("luminárias com luz (%d)" % lamps.size(), lamps.size() >= 12 and (lamps[0] as Light3D).visible)
+	SaveManager.set_value("quality", 0)
+	_check("qualidade Baixa desliga as luzes pontuais", not (lamps[0] as Light3D).visible)
+	SaveManager.set_value("quality", 1)
+	_check("paredes viram oclusores", not lab.zones[0].find_children("*", "OccluderInstance3D", true, false).is_empty())
+	var cube_model: Node = lab.zones[1].find_children("LOD1", "MeshInstance3D", true, false)[0]
+	_check("modelos têm dois níveis de detalhe", (cube_model as MeshInstance3D).visibility_range_begin > 0.0)
+	await _frames(12)
+	_check("porta fechada esconde a zona seguinte", lab.zones[0].visible and not lab.zones[1].visible)
+	# Escondida, a zona continua com física.
+	var hidden: PhysicsProp = lab.zones[3].prop("crate", Vector3(2, 2, -16))
+	hidden.sleeping = false
+	await _frames(60)
+	_check("zona escondida continua calculando colisões",
+		not lab.zones[3].visible and absf(hidden.position.y - hidden.half.y) < 0.1)
+	lab.zones[0].exit_door.set_active(true)
+	await _frames(40)
+	_check("porta aberta mostra a zona seguinte", lab.zones[1].visible)
 
 
 # --- Sistemas ---

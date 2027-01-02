@@ -9,8 +9,7 @@ var portals: PortalManager
 
 
 func _ready() -> void:
-	add_child(LabBuilder.mesh(Vector3(0.9, 0.2, 0.9), Color(0.25, 0.27, 0.32)))
-	add_child(LabBuilder.mesh(Vector3(0.7, 0.24, 0.7), Color(1.0, 0.72, 0.15), 0.3))
+	add_child(AssetLibrary.model("dispenser"))
 	if automatic:
 		dispense.call_deferred()
 

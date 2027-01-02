@@ -1,16 +1,18 @@
 class_name PlayerController
 extends CharacterBody3D
-## Movimentação em primeira pessoa, travessia das fendas, superfícies, correntes,
-## cubos e vida. No ar a velocidade horizontal é preservada (momento).
+## Movimentação em primeira pessoa no estilo Source (atrito, aceleração e controle
+## limitado no ar, com o momento preservado), fendas, superfícies, correntes,
+## objetos e vida.
 
 signal died
+signal too_heavy
 
 const CENTER: Vector3 = Vector3(0.0, 0.85, 0.0)
 
 ## Direção vinda do joystick: x = lateral, y negativo = para a frente.
 var touch_move: Vector2 = Vector2.ZERO
 var portals: PortalManager
-var held: PhysicsCube
+var held: PhysicsProp
 var health: float = GameConfig.MAX_HEALTH
 var noclip: bool = false
 var god: bool = false
@@ -21,7 +23,7 @@ var _cooldown: float = 0.0
 var _funnel_block: int = -1
 var _fall_speed: float = 0.0
 var _safe_time: float = 0.0
-var _device: MeshInstance3D
+var _device: Node3D
 
 @onready var head: Node3D = $Head
 @onready var camera: Camera3D = $Head/Camera
@@ -29,10 +31,12 @@ var _device: MeshInstance3D
 
 func _ready() -> void:
 	collision_layer = GameConfig.LAYER_PLAYER
-	collision_mask = GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_FIELD
-	_device = LabBuilder.mesh(Vector3(0.045, 0.045, 0.16), Color(0.85, 0.87, 0.9))
-	_device.position = Vector3(0.17, -0.15, -0.36)
-	_device.layers = Portal.VISUAL_LAYER
+	collision_mask = GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_FIELD | GameConfig.LAYER_PROP
+	_device = AssetLibrary.model("portal_device")
+	_device.position = Vector3(0.18, -0.17, -0.4)
+	_device.scale = Vector3.ONE * 0.72
+	for part: Node in _device.get_children():
+		(part as MeshInstance3D).layers = Portal.VISUAL_LAYER
 	camera.add_child(_device)
 
 
@@ -48,6 +52,8 @@ func set_device(enabled: bool) -> void:
 func _physics_process(delta: float) -> void:
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	_safe_time += delta
+	# Depois de uma fenda, a câmera volta a ficar em pé aos poucos.
+	camera.rotation.z = move_toward(camera.rotation.z, 0.0, 5.0 * delta)
 	if _safe_time > 2.0:
 		health = minf(health + GameConfig.HEALTH_REGEN * delta, GameConfig.MAX_HEALTH)
 
@@ -68,7 +74,8 @@ func _physics_process(delta: float) -> void:
 		launched = false
 		velocity = (tunnel["flow"] as Vector3) + wish * 4.0
 	else:
-		_walk(wish, input, on_floor, gel, delta)
+		# Quem pula no instante em que toca o chão não perde velocidade no atrito.
+		_walk(wish, on_floor and _jump_buffer <= 0.0, gel, delta)
 		velocity.y = maxf(velocity.y - GameConfig.gravity * delta, -GameConfig.MAX_FALL_SPEED)
 		if not on_floor and input.length() < 0.2:
 			_funnel()
@@ -84,6 +91,7 @@ func _physics_process(delta: float) -> void:
 	if portals != null and _cooldown <= 0.0:
 		portals.try_teleport_player(self, delta)
 	_fall_speed = maxf(-velocity.y, 0.0)
+	var pushing: Vector3 = velocity
 	move_and_slide()
 
 	if is_on_floor():
@@ -92,30 +100,59 @@ func _physics_process(delta: float) -> void:
 			launched = false
 	for i: int in get_slide_collision_count():
 		var collision: KinematicCollision3D = get_slide_collision(i)
-		var cube := collision.get_collider() as PhysicsCube
-		if cube != null and absf(collision.get_normal().y) < 0.5:
-			cube.apply_central_impulse(-collision.get_normal() * 0.5)
+		var item := collision.get_collider() as PhysicsProp
+		if item != null and absf(collision.get_normal().y) < 0.6:
+			_push(item, pushing, collision)
 	_update_held()
 
 
-func _walk(wish: Vector3, input: Vector2, on_floor: bool, gel: String, delta: float) -> void:
+# Empurra o objeto na proporção da velocidade e da massa, no ponto de contato.
+func _push(item: PhysicsProp, moving: Vector3, collision: KinematicCollision3D) -> void:
+	var direction: Vector3 = -collision.get_normal()
+	direction.y = 0.0
+	direction = direction.normalized()
+	var closing: float = moving.dot(direction) - item.linear_velocity.dot(direction)
+	if closing <= 0.0:
+		return
+	var offset: Vector3 = collision.get_position() - item.global_position
+	offset.y = clampf(offset.y, -0.1, 0.1)
+	item.apply_impulse(direction * closing * minf(item.mass, 25.0) * GameConfig.PUSH_FACTOR, offset)
+
+
+func _walk(wish: Vector3, on_floor: bool, gel: String, delta: float) -> void:
 	if launched:
 		return
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	var direction: Vector3 = wish.normalized()
+	var wish_speed: float = minf(wish.length(), 1.0) * GameConfig.WALK_SPEED
 	if on_floor:
-		var speed: float = GameConfig.WALK_SPEED
-		var rate: float = GameConfig.GROUND_ACCEL if input != Vector2.ZERO else GameConfig.GROUND_FRICTION
+		var friction: float = GameConfig.FRICTION
+		var accel: float = GameConfig.ACCELERATE
 		if gel == "aceleracao":
-			speed *= GameConfig.GEL_SPEED_FACTOR
-			rate = 20.0
+			wish_speed *= GameConfig.GEL_SPEED_FACTOR
+			friction = 0.4
+			accel = 3.0
 		elif gel == "aderencia":
-			rate *= GameConfig.GEL_GRIP_FACTOR
-		horizontal = horizontal.move_toward(wish * speed, rate * delta)
-	elif input != Vector2.ZERO:
-		var limit: float = maxf(horizontal.length(), GameConfig.WALK_SPEED * input.length())
-		horizontal = (horizontal + wish * GameConfig.AIR_ACCEL * delta).limit_length(limit)
+			friction *= GameConfig.GEL_GRIP_FACTOR
+		var speed: float = horizontal.length()
+		if speed > 0.0:
+			var drop: float = maxf(speed, GameConfig.STOP_SPEED) * friction * delta
+			horizontal *= maxf(speed - drop, 0.0) / speed
+		horizontal = accelerate(horizontal, direction, wish_speed, wish_speed, accel, delta)
+	else:
+		horizontal = accelerate(horizontal, direction, wish_speed, minf(wish_speed, GameConfig.AIR_WISH_CAP),
+			GameConfig.AIR_ACCELERATE, delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
+
+
+## Aceleração do motor Source: só soma até a velocidade na direção desejada chegar a "cap".
+static func accelerate(current: Vector3, direction: Vector3, wish_speed: float, cap: float,
+		accel: float, delta: float) -> Vector3:
+	var missing: float = cap - current.dot(direction)
+	if missing <= 0.0 or wish_speed <= 0.0:
+		return current
+	return current + direction * minf(accel * wish_speed * delta, missing)
 
 
 # Ajuda a acertar uma fenda no chão durante uma queda, quando o joystick está solto.
@@ -179,7 +216,7 @@ func damage(amount: float) -> void:
 func look_target() -> Object:
 	var from: Vector3 = camera.global_position
 	var query := PhysicsRayQueryParameters3D.create(from, from - camera.global_transform.basis.z * GameConfig.INTERACT_RANGE,
-		GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_INTERACT)
+		GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_INTERACT | GameConfig.LAYER_PROP)
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(query).get("collider")
 
@@ -189,7 +226,10 @@ func interact() -> void:
 		drop()
 		return
 	var target: Object = look_target()
-	if target is PhysicsCube:
+	if target is PhysicsProp:
+		if not (target as PhysicsProp).can_carry():
+			too_heavy.emit()
+			return
 		held = target
 		held.pick_up(self)
 		_update_held()
@@ -200,6 +240,12 @@ func interact() -> void:
 func drop() -> void:
 	if is_instance_valid(held):
 		held.release()
+	held = null
+
+
+func throw_held() -> void:
+	if is_instance_valid(held):
+		held.throw(-camera.global_transform.basis.z)
 	held = null
 
 
@@ -239,6 +285,7 @@ func respawn(at: Vector3) -> void:
 	global_position = at
 	rotation = Vector3.ZERO
 	head.rotation = Vector3.ZERO
+	camera.rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
 	touch_move = Vector2.ZERO
 	health = GameConfig.MAX_HEALTH

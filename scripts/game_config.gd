@@ -4,9 +4,14 @@ extends Node
 # Jogador
 const DEFAULT_GRAVITY: float = 18.0
 const WALK_SPEED: float = 5.0
-const GROUND_ACCEL: float = 45.0
-const GROUND_FRICTION: float = 40.0
-const AIR_ACCEL: float = 10.0
+# Movimento no estilo Source: atrito, aceleração no chão e no ar.
+const FRICTION: float = 4.5
+const STOP_SPEED: float = 2.0
+const ACCELERATE: float = 10.0
+const AIR_ACCELERATE: float = 10.0
+## No ar, o controle só soma velocidade até este valor na direção desejada.
+const AIR_WISH_CAP: float = 1.2
+const PUSH_FACTOR: float = 0.7
 const JUMP_SPEED: float = 6.5
 const MAX_FALL_SPEED: float = 30.0
 const JUMP_BUFFER_TIME: float = 0.12
@@ -38,6 +43,7 @@ const LAYER_CUBE: int = 4
 const LAYER_INTERACT: int = 8
 const LAYER_FIELD: int = 16
 const LAYER_GRILL: int = 32
+const LAYER_PROP: int = 64
 
 const QUALITY_NAMES: Array[String] = ["Baixa", "Média", "Alta"]
 const QUALITY_RENDER_SCALE: Array[float] = [0.65, 0.8, 1.0]

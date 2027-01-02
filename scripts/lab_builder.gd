@@ -2,35 +2,19 @@ class_name LabBuilder
 extends RefCounted
 ## Peças modulares. A geometria fixa é agrupada em uma malha por material
 ## (poucas chamadas de desenho) e em um único corpo de colisão por zona.
-
-static var _materials: Dictionary = {}
-static var _grid: ImageTexture
+## Peças grandes também viram oclusores: o que está atrás delas não é desenhado.
 
 var _surfaces: Dictionary = {}
 var _body: StaticBody3D
 
 
-## Textura de painéis gerada em código, com mipmaps.
-static func grid_texture() -> ImageTexture:
-	if _grid == null:
-		var image := Image.create(64, 64, false, Image.FORMAT_RGB8)
-		image.fill(Color.WHITE)
-		for i: int in 64:
-			for edge: int in [0, 1]:
-				image.set_pixel(i, edge, Color(0.72, 0.72, 0.72))
-				image.set_pixel(edge, i, Color(0.72, 0.72, 0.72))
-		image.generate_mipmaps()
-		_grid = ImageTexture.create_from_image(image)
-	return _grid
-
-
-static func material(color: Color, glow: float = 0.0, textured: bool = false) -> StandardMaterial3D:
-	var key: String = "%s:%.2f:%s" % [color.to_html(), glow, textured]
-	if not _materials.has(key):
+## Material de cor lisa, para faixas, luzes, campos e indicadores.
+static func material(color: Color, glow: float = 0.0) -> StandardMaterial3D:
+	var key: String = "%s:%.2f" % [color.to_html(), glow]
+	if not _colors.has(key):
 		var result := StandardMaterial3D.new()
 		result.albedo_color = color
-		result.roughness = 0.9
-		result.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		result.roughness = 0.7
 		if color.a < 1.0:
 			result.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			result.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -38,10 +22,12 @@ static func material(color: Color, glow: float = 0.0, textured: bool = false) ->
 			result.emission_enabled = true
 			result.emission = color
 			result.emission_energy_multiplier = glow
-		if textured:
-			result.albedo_texture = grid_texture()
-		_materials[key] = result
-	return _materials[key]
+		AssetLibrary.register(result)
+		_colors[key] = result
+	return _colors[key]
+
+
+static var _colors: Dictionary = {}
 
 
 static func mesh(size: Vector3, color: Color, glow: float = 0.0) -> MeshInstance3D:
@@ -61,32 +47,48 @@ static func shape(size: Vector3) -> CollisionShape3D:
 	return collision
 
 
+static func occluder(size: Vector3) -> OccluderInstance3D:
+	var instance := OccluderInstance3D.new()
+	var box := BoxOccluder3D.new()
+	# Um pouco menor que a peça, para não esconder a própria superfície.
+	box.size = (size - Vector3.ONE * 0.1).max(Vector3.ONE * 0.05)
+	instance.occluder = box
+	return instance
+
+
 ## Acrescenta uma caixa fixa à malha agrupada da zona.
-func add(parent: Node3D, center: Vector3, size: Vector3, color: Color, glow: float = 0.0, solid: bool = true) -> void:
-	var textured: bool = glow == 0.0
-	var key: StandardMaterial3D = material(color, glow, textured)
-	if not _surfaces.has(key):
+func add(parent: Node3D, center: Vector3, size: Vector3, surface: StandardMaterial3D, solid: bool = true) -> void:
+	if not _surfaces.has(surface):
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_surfaces[key] = tool
-	_append_box(_surfaces[key], center, size)
-	if solid:
-		if _body == null:
-			_body = StaticBody3D.new()
-			_body.name = "Geometry"
-			_body.collision_layer = GameConfig.LAYER_WORLD
-			_body.collision_mask = 0
-			parent.add_child(_body)
-		var collision: CollisionShape3D = shape(size)
-		collision.position = center
-		_body.add_child(collision)
+		_surfaces[surface] = tool
+	_append_box(_surfaces[surface], center, size)
+	if not solid:
+		return
+	if _body == null:
+		_body = StaticBody3D.new()
+		_body.name = "Geometry"
+		_body.collision_layer = GameConfig.LAYER_WORLD
+		_body.collision_mask = 0
+		parent.add_child(_body)
+	var collision: CollisionShape3D = shape(size)
+	collision.position = center
+	_body.add_child(collision)
+	# Só peças com pelo menos duas dimensões grandes escondem algo.
+	if size.x + size.y + size.z - maxf(size.x, maxf(size.y, size.z)) - minf(size.x, minf(size.y, size.z)) >= 2.0:
+		var blocker: OccluderInstance3D = occluder(size)
+		blocker.position = center
+		parent.add_child(blocker)
 
 
 func commit(parent: Node3D) -> void:
-	for key: StandardMaterial3D in _surfaces:
+	for surface: StandardMaterial3D in _surfaces:
+		var tool: SurfaceTool = _surfaces[surface]
+		tool.generate_tangents()
 		var instance := MeshInstance3D.new()
-		instance.mesh = (_surfaces[key] as SurfaceTool).commit()
-		instance.material_override = key
+		instance.mesh = tool.commit()
+		instance.material_override = surface
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(instance)
 	_surfaces.clear()
 
@@ -110,5 +112,11 @@ func _append_box(tool: SurfaceTool, center: Vector3, size: Vector3) -> void:
 			for index: int in order:
 				var point: Vector3 = corners[index]
 				tool.set_normal(normal)
-				tool.set_uv(Vector2(point.dot(u), point.dot(v)) * 0.5)
+				# Textura em pé nas paredes; 2 m por repetição.
+				var uv := Vector2(point.x, point.z)
+				if axis == 0:
+					uv = Vector2(point.z, -point.y)
+				elif axis == 2:
+					uv = Vector2(point.x, -point.y)
+				tool.set_uv(uv * 0.5)
 				tool.add_vertex(point)

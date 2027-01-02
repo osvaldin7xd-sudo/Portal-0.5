@@ -11,7 +11,9 @@ var _pool: Array[MeshInstance3D] = []
 
 func setup(dir: Vector3) -> void:
 	direction = dir.normalized()
-	add_child(LabBuilder.mesh(Vector3.ONE * 0.28, Color(0.9, 0.2, 0.2), 1.0))
+	var body: Node3D = AssetLibrary.model("laser_emitter")
+	body.basis = Basis.looking_at(direction, Vector3.FORWARD if absf(direction.y) > 0.9 else Vector3.UP)
+	add_child(body)
 
 
 func _physics_process(_delta: float) -> void:
@@ -27,7 +29,7 @@ func _follow() -> Array:
 	var result: Array = []
 	var origin: Vector3 = global_position + direction * 0.16
 	var dir: Vector3 = direction
-	var mask: int = GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_INTERACT
+	var mask: int = GameConfig.LAYER_WORLD | GameConfig.LAYER_CUBE | GameConfig.LAYER_INTERACT | GameConfig.LAYER_PROP
 	var exclude: Array[RID] = []
 	for bounce: int in 5:
 		var traced: Dictionary = portals.trace(origin, dir, 50.0, mask, exclude)

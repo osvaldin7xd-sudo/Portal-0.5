@@ -34,3 +34,7 @@ func build(z: Zone) -> void:
 	# Saída de emergência do fosso.
 	z.impulse(Vector3(6.0, -7.0, -3.0), Vector3(-2.0, 0.0, -3.0), 1.6)
 	z.exit_pad(Vector3(0, 0.02, -21.0))
+	z.desk(Vector3(6.3, 0, -15.0), -PI / 2.0)
+	z.prop("barrel", Vector3(6.3, 0, -19.0))
+	z.prop("crate", Vector3(-6.3, 0, -22.0), 0.4)
+	z.prop("cabinet", Vector3(6.6, 0, -22.0), PI / 2.0)

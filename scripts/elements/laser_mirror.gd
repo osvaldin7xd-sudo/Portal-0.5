@@ -10,8 +10,7 @@ func _ready() -> void:
 	collision_mask = 0
 	var size := Vector3(1.2, 1.2, 0.08)
 	add_child(LabBuilder.shape(size))
-	add_child(LabBuilder.mesh(size, Color(0.75, 0.9, 1.0), 0.35))
-	add_child(LabBuilder.mesh(Vector3(1.3, 0.1, 0.14), Color(1.0, 0.72, 0.15), 0.4))
+	add_child(AssetLibrary.model("mirror"))
 
 
 func interact() -> void:

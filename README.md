@@ -3,12 +3,14 @@
 Jogo 3D de puzzles em primeira pessoa para Android, feito em **Godot 4.5.1**, com duas "fendas" conectadas.
 É uma obra **original**: não usa nome, modelos, sons, mapas ou outros materiais de Portal 2.
 
-## Conteúdo (versão 0.2.0)
+## Conteúdo (versão 0.3.0)
 
 - Laboratório principal com 6 zonas conectadas: Introdução, Física, Energia, Transporte, Superfícies e Desafio final.
 - 4 desafios curtos: Travessia, Peso, Energia e Combinado.
 - Fendas A/B com visão do outro lado, momento preservado, cubos e prisma, botões, portas, lasers, espelho,
   pontes de luz, correntes de transporte, placas de impulso, três géis, barreiras, plataformas móveis e sentinelas.
+- Modelos 3D e texturas próprias (cor, relevo e rugosidade), com dois níveis de detalhe (LOD), teto e luminárias.
+- Mesas, cadeiras, monitores, teclados, canecas, caixas, tambores e arquivos soltos, com física no estilo Source.
 - Console de desenvolvedor, opções gráficas e progresso salvo.
 
 Limitações e testes: [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
@@ -29,6 +31,7 @@ Requer Android 7 ou superior com OpenGL ES 3.0. É um APK de testes, assinado co
 | Pular | PULAR | Espaço |
 | Fenda A / B | botões A e B (dá para arrastar e mirar) | clique esquerdo / direito, ou Q / R |
 | Pegar, soltar, usar | USAR | E |
+| Arremessar o que está na mão | A ou B | clique, ou Q / R |
 | Fechar fendas | X | F |
 | Pausar | II ou Voltar do Android | Esc |
 | Console | `>_` (modo desenvolvedor) | `'` ou F1 |
@@ -39,11 +42,14 @@ Requer Android 7 ou superior com OpenGL ES 3.0. É um APK de testes, assinado co
 - A velocidade é mantida na travessia: quem cai numa fenda no chão sai rápido pela outra.
 - Numa corrente azul, **solte o joystick** para ser levado; empurre para sair.
 - O **prisma** desvia o laser para onde você está olhando quando o solta.
+- Andar contra um objeto solto o empurra. Até 35 kg dá para carregar (mesas e arquivos não).
+- O movimento tem atrito e aceleração; no ar o controle é limitado, então **pegue impulso antes de pular**.
 - Caiu ou travou? Pausa > **Reiniciar sala** reinicia a zona atual.
 
 ## Desempenho
 
-Em **Opções**: qualidade Baixa (sem a visão através da fenda), Média (padrão) ou Alta (sombras e antisserrilhado),
+Em **Opções**: qualidade Baixa (sem a visão através da fenda, sem relevo nem luzes das luminárias), Média (padrão)
+ou Alta (resolução cheia e antisserrilhado),
 e limite de 30 ou 60 FPS. Se esquentar ou engasgar, use Baixa e 30.
 
 ## Console de desenvolvedor
@@ -51,6 +57,17 @@ e limite de 30 ou 60 FPS. Se esquentar ou engasgar, use Baixa e 30.
 Ligue em **Opções > Modo desenvolvedor**. Comandos: `help`, `noclip`, `clip`, `god`, `give_portal_device`,
 `spawn_cube [prisma]`, `spawn_turret`, `reset_room`, `reset_player`, `tp x y z`, `set_gravity valor` (1–60),
 `set_timescale valor` (0.1–3), `show_fps`, `portal_debug`, `status`, `clear`.
+
+## Refazer modelos e texturas
+
+Saem de scripts Python (precisam de `numpy` e `Pillow`), não do Blender:
+
+```
+python3 tools/generate_textures.py
+python3 tools/generate_models.py
+```
+
+Os `.glb` em `assets/models` abrem no Blender, caso queira editá-los à mão (nós `LOD0` e `LOD1`).
 
 ## Abrir, testar e compilar
 
